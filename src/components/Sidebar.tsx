@@ -25,7 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BlobAvatar } from "@/components/BlobAvatar";
+import { BlobAvatar, type BlobMoment, moodFor } from "@/components/BlobAvatar";
 import { type Agent, MAX_BLOB_NAME_LENGTH, MAX_BLOBS } from "@/data/agents";
 import { activityLabel, type BlobActivity } from "@/lib/activity";
 import { type Group, MAX_GROUP_MEMBERS } from "@/lib/groups";
@@ -92,6 +92,10 @@ interface SidebarProps {
    * stale by definition — it is the message the Blob is busy replacing.
    */
   activity?: Record<string, BlobActivity>;
+  /** Blobs waiting on the user: a question or an app approval. */
+  waitingIds?: ReadonlySet<string>;
+  /** One-shot avatar moments playing right now (a wave, a celebration). */
+  moments?: Readonly<Record<string, BlobMoment>>;
   onSelect: (id: string) => void;
   onStartCompose: () => void;
   onOpenSettings: () => void;
@@ -238,6 +242,8 @@ export function Sidebar({
   userName,
   thinkingIds,
   activity,
+  waitingIds,
+  moments,
   onSelect,
   onStartCompose,
   onOpenSettings,
@@ -672,7 +678,12 @@ export function Sidebar({
             <BlobAvatar
               tone={agent.tone}
               shape={agent.shape}
-              variant={thinkingIds.has(agent.id) ? "thinking" : "idle"}
+              variant={moodFor({
+                moment: moments?.[agent.id],
+                waiting: waitingIds?.has(agent.id),
+                busy: thinkingIds.has(agent.id),
+                activity: busy,
+              })}
             />
             {agent.unread === true ? (
               <span className="unread-dot" role="status" aria-label="Unread messages" />
@@ -817,7 +828,12 @@ export function Sidebar({
                       tone={agent.tone}
                       shape={agent.shape}
                       size={44}
-                      variant={thinkingIds.has(agent.id) ? "thinking" : "idle"}
+                      variant={moodFor({
+                        moment: moments?.[agent.id],
+                        waiting: waitingIds?.has(agent.id),
+                        busy: thinkingIds.has(agent.id),
+                        activity: busy,
+                      })}
                     />
                     <span className="pin-tile-name">{agent.name}</span>
                     {/* Under the name, never instead of it: a tile has no other

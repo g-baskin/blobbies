@@ -26,12 +26,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { BlobAvatar } from "@/components/BlobAvatar";
+import { BlobAvatar, moodFor } from "@/components/BlobAvatar";
 import { messageCard } from "@/components/cards/registry";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { withMentions } from "@/components/Mention";
 import { PillSelect } from "@/components/PillSelect";
 import { type Agent, MAX_BLOB_NAME_LENGTH, type Message } from "@/data/agents";
+import type { BlobActivity } from "@/lib/activity";
 import { type Attachment, MAX_ATTACHMENTS, type PickedFile } from "@/lib/attachments";
 import { fileBadge, fileKind } from "@/lib/file-kind";
 import { mentionPalette } from "@/lib/mentions";
@@ -74,6 +75,8 @@ interface ChatPaneProps {
   thinking?: boolean;
   /** In a group, which member is generating — `agent` is only the fallback. */
   thinkingAgent?: Agent;
+  /** What that Blob is doing right now, so the thinking blob can show it. */
+  thinkingActivity?: BlobActivity | undefined;
   /**
    * Run a failed turn again: the message is the one that failed, and it comes
    * off the transcript before the retry so the Blob does not read its own
@@ -578,6 +581,7 @@ export function ChatPane({
   onRenameGroup,
   thinking = false,
   thinkingAgent,
+  thinkingActivity,
   onRetry,
   onDismiss,
   model,
@@ -1952,7 +1956,7 @@ export function ChatPane({
             tone={(thinkingAgent ?? agent).tone}
             shape={(thinkingAgent ?? agent).shape}
             size={30}
-            variant="thinking"
+            variant={moodFor({ busy: true, activity: thinkingActivity })}
           />
         </div>
         {waitingAsk === "action" ? (

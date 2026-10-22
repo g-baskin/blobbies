@@ -470,10 +470,13 @@ select:focus:not(:focus-visible) {
 }
 
 .blob-face {
-  /* Blink squashes around eye level (y ≈ -10 in the -88..88 box → 44%),
-     not the geometric center, so lids close in place. */
+  /* Blink squashes around eye level (x 0, y ≈ -10 in the -88..88 box), not
+     the geometric center, so lids close in place. Absolute user units, not
+     percentages: a view-box reference box starts at the viewBox's (0,0), not
+     its corner, so the old `50% 44%` pivoted at (88, 77) and every blink,
+     squint and enlarge dragged the eyes down toward the bottom edge. */
   transform-box: view-box;
-  transform-origin: 50% 44%;
+  transform-origin: 0 -10px;
   animation: face-idle var(--face-duration, 8s) ease-in-out var(--face-delay, 0s) infinite;
 }
 
@@ -537,6 +540,244 @@ select:focus:not(:focus-visible) {
   animation: none;
 }
 
+/* Moods beyond idle and thinking (BlobAvatar `variant`). Same rules as above:
+   transforms only, the body pivots on its base, and the face moves inside it.
+   Busy moods turn the drifting shine off so the face carries the meaning. */
+.blob-mouth {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+:is(
+    .blob-avatar-working,
+    .blob-avatar-talking,
+    .blob-avatar-waiting,
+    .blob-avatar-wave,
+    .blob-avatar-celebrate
+  )
+  .blob-shine {
+  animation: none;
+}
+
+:is(
+  .blob-avatar-working,
+  .blob-avatar-talking,
+  .blob-avatar-waiting,
+  .blob-avatar-wave,
+  .blob-avatar-celebrate
+) {
+  transform-box: view-box;
+  transform-origin: 50% 100%;
+}
+
+/* Working (a tool is running): eyes drop to the task and sweep across it,
+   with a small steady nod. */
+@keyframes blob-work {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(1.5px);
+  }
+}
+
+@keyframes face-work {
+  0%,
+  100% {
+    transform: translate(-6px, 6px);
+  }
+
+  35%,
+  45% {
+    transform: translate(6px, 6px);
+  }
+
+  48% {
+    transform: translate(6px, 6px) scaleY(0.15);
+  }
+
+  51% {
+    transform: translate(6px, 6px);
+  }
+
+  85% {
+    transform: translate(-6px, 6px);
+  }
+}
+
+.blob-avatar-working {
+  animation: blob-work 0.8s ease-in-out infinite;
+}
+
+.blob-avatar-working .blob-face {
+  animation: face-work 1.8s ease-in-out infinite;
+}
+
+/* Talking (writing its reply): the mouth opens and closes on an uneven beat,
+   so it reads as speech rather than a metronome. The idle glance carries on. */
+@keyframes blob-talk {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes mouth-talk {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+
+  20% {
+    transform: scaleY(1.1);
+  }
+
+  35% {
+    transform: scaleY(0.5);
+  }
+
+  55% {
+    transform: scaleY(1);
+  }
+
+  70% {
+    transform: scaleY(0.3);
+  }
+
+  85% {
+    transform: scaleY(0.9);
+  }
+}
+
+.blob-avatar-talking {
+  animation: blob-talk 0.9s ease-in-out infinite;
+}
+
+.blob-avatar-talking .blob-mouth {
+  animation: mouth-talk 0.9s ease-in-out infinite;
+}
+
+/* Waiting on the user (a question or an approval): eyes up and a little
+   wider, a slow lean-in bob, and a blink so it never looks frozen. */
+@keyframes blob-wait {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+
+  50% {
+    transform: translateY(-2px) scale(0.98, 1.03);
+  }
+}
+
+@keyframes face-wait {
+  0%,
+  86%,
+  100% {
+    transform: translate(0, -8px) scale(1.08);
+  }
+
+  90% {
+    transform: translate(0, -8px) scale(1.08, 0.15);
+  }
+}
+
+.blob-avatar-waiting {
+  animation: blob-wait 2.2s ease-in-out infinite;
+}
+
+.blob-avatar-waiting .blob-face {
+  animation: face-wait 2.2s ease-in-out infinite;
+}
+
+/* Moments play once for --moment-ms (MOMENT_MS in BlobAvatar), then the host
+   puts the Blob back to idle. Happy squinting eyes for both. */
+@keyframes face-happy {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  12%,
+  84% {
+    transform: translate(0, -2px) scale(1.05, 0.4);
+  }
+}
+
+/* Wave: a new Blob sways hello from its base. */
+@keyframes blob-wave {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  12% {
+    transform: translateY(-2px) rotate(-10deg);
+  }
+
+  30% {
+    transform: rotate(9deg);
+  }
+
+  48% {
+    transform: rotate(-8deg);
+  }
+
+  66% {
+    transform: rotate(6deg);
+  }
+
+  84% {
+    transform: rotate(-2deg);
+  }
+}
+
+/* Celebrate: background work finished. Squash, hop with a wiggle, land. */
+@keyframes blob-celebrate {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+
+  14% {
+    transform: translateY(0) scale(1.14, 0.84);
+  }
+
+  38% {
+    transform: translateY(-18%) scale(0.92, 1.1) rotate(-6deg);
+  }
+
+  52% {
+    transform: translateY(-18%) scale(0.96, 1.05) rotate(6deg);
+  }
+
+  70% {
+    transform: translateY(0) scale(1.1, 0.9);
+  }
+
+  84% {
+    transform: translateY(0) scale(0.98, 1.02);
+  }
+}
+
+.blob-avatar-wave {
+  animation: blob-wave var(--moment-ms, 1600ms) var(--ease-standard) both;
+}
+
+.blob-avatar-celebrate {
+  animation: blob-celebrate var(--moment-ms, 1400ms) var(--ease-standard) both;
+}
+
+:is(.blob-avatar-wave, .blob-avatar-celebrate) .blob-face {
+  animation: face-happy var(--moment-ms, 1500ms) ease-in-out both;
+}
+
 .thinking-row {
   display: flex;
   justify-content: flex-start;
@@ -550,7 +791,7 @@ select:focus:not(:focus-visible) {
 }
 
 /* Don't burn compositor time animating an invisible blob. */
-.thinking-row:not(.thinking-row-visible) :is(.blob-avatar-thinking, .blob-face) {
+.thinking-row:not(.thinking-row-visible) :is(.blob-avatar, .blob-face, .blob-mouth) {
   animation-play-state: paused;
 }
 
@@ -6406,6 +6647,15 @@ a.modal-button {
   .blob-shine,
   .blob-avatar-thinking,
   .blob-avatar-thinking .blob-face,
+  .blob-avatar-working,
+  .blob-avatar-working .blob-face,
+  .blob-avatar-talking,
+  .blob-avatar-talking .blob-mouth,
+  .blob-avatar-waiting,
+  .blob-avatar-waiting .blob-face,
+  .blob-avatar-wave,
+  .blob-avatar-celebrate,
+  :is(.blob-avatar-wave, .blob-avatar-celebrate) .blob-face,
   .message-fresh,
   .pin-tray-empty,
   .pin-tile,
@@ -6435,6 +6685,21 @@ a.modal-button {
   .drag-tile-armed {
     transform: none;
     scale: none;
+  }
+
+  /* Moods still read without motion: each holds one telling pose (eyes down
+     on the work, up at the user, squinting happy), and a talking Blob keeps
+     its mouth open. */
+  .blob-avatar-working .blob-face {
+    transform: translate(0, 6px);
+  }
+
+  .blob-avatar-waiting .blob-face {
+    transform: translate(0, -8px) scale(1.08);
+  }
+
+  :is(.blob-avatar-wave, .blob-avatar-celebrate) .blob-face {
+    transform: scale(1.05, 0.4);
   }
 
   .thinking-row {

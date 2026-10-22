@@ -26,8 +26,14 @@ import { gzipSync } from "node:zlib";
  *  bridge then added ~1 kB of ordinary wiring (one hook plus a handful of
  *  event publishes; the protocol, its SDK and its UI are all lazy chunks).
  *  200 kB restores ~10 kB of slack while staying far below the +20 kB an
- *  SDK leak costs, which is what this gate is for. */
-const STARTUP_GZIP_BUDGET_KB = 200;
+ *  SDK leak costs, which is what this gate is for.
+ *
+ *  Raised 200 → 210 on 2026-10-22, for the same reason. App-action approvals
+ *  and the avatar moods took the chunk from 198.9 kB to 199.8 kB on macOS
+ *  (both are small wiring; their dialogs and settings are lazy chunks), which
+ *  put the gate back at the boundary and Linux ~1 kB over. 210 kB restores
+ *  ~10 kB of slack and is still well under a 20 kB SDK leak. */
+const STARTUP_GZIP_BUDGET_KB = 210;
 
 const assetsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "assets");
 const startup = readdirSync(assetsDir).filter((file) => /^index-[^/]+\.js$/.test(file));

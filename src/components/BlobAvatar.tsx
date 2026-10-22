@@ -1,5 +1,45 @@
 import { type CSSProperties, useId } from "react";
 import type { AgentShape, AvatarTone } from "@/data/agents";
+import type { BlobActivity } from "@/lib/activity";
+
+/** One-shot moods: played once by the host, then cleared back to idle. */
+export type BlobMoment = "wave" | "celebrate";
+
+/**
+ * What the avatar is doing. Looping moods mirror the Blob's live state;
+ * moments play once (a new Blob waving hello, finished background work).
+ */
+export type BlobMood = "idle" | "thinking" | "working" | "talking" | "waiting" | BlobMoment;
+
+/** How long each moment plays. The CSS reads it, so the two cannot drift. */
+export const MOMENT_MS: Record<BlobMoment, number> = { wave: 1600, celebrate: 1400 };
+
+/** A running turn's activity, as a look: tools read as work, writing as talk. */
+const ACTIVITY_MOOD: Record<BlobActivity, BlobMood> = {
+  thinking: "thinking",
+  writing: "talking",
+  searching: "working",
+  reading: "working",
+  looking: "working",
+  working: "working",
+};
+
+/**
+ * Pick one mood from everything that could apply, most specific first: a
+ * moment is brief and deliberate, and "needs you" outranks the tool call it
+ * is blocking (an approval waits inside a running tool).
+ */
+export function moodFor(state: {
+  moment?: BlobMoment | undefined;
+  waiting?: boolean | undefined;
+  busy?: boolean | undefined;
+  activity?: BlobActivity | undefined;
+}): BlobMood {
+  if (state.moment !== undefined) return state.moment;
+  if (state.waiting === true) return "waiting";
+  if (state.activity !== undefined) return ACTIVITY_MOOD[state.activity] ?? "thinking";
+  return state.busy === true ? "thinking" : "idle";
+}
 
 /**
  * Each tone as `[pale, deep]`. Exported because a Blob's colour identifies it
@@ -164,12 +204,29 @@ function jitterFrom(seed: string): number {
   return (hash >>> 0) / 0xffffffff;
 }
 
+/** Where a talking mouth goes on a face drawn without one: under the eyes. */
+function talkingMouth(face: Face): { cx: number; cy: number; rx: number; ry: number } {
+  if (face.mouth !== undefined) return face.mouth;
+  const [left, right] = face.eyes;
+  return { cx: (left.cx + right.cx) / 2, cy: Math.max(left.cy, right.cy) + 24, rx: 6, ry: 4.5 };
+}
+
+const MOODS = new Set<BlobMood>([
+  "idle",
+  "thinking",
+  "working",
+  "talking",
+  "waiting",
+  "wave",
+  "celebrate",
+]);
+
 interface BlobAvatarProps {
   tone: AvatarTone;
   shape?: AgentShape;
   size?: number;
-  /** "thinking" swaps the idle glance for a busy squish-and-look-up loop. */
-  variant?: "idle" | "thinking";
+  /** What the Blob is doing; anything this build does not know reads as idle. */
+  variant?: BlobMood;
 }
 
 /** Glossy gradient blob used as each agent's identity mark. Decorative only. */
@@ -177,8 +234,9 @@ export function BlobAvatar({
   tone,
   shape: requestedShape = "sphere",
   size = 38,
-  variant = "idle",
+  variant: requestedMood = "idle",
 }: BlobAvatarProps) {
+  const mood = MOODS.has(requestedMood) ? requestedMood : "idle";
   // A roster is JSON on disk the user is told they may look at, and a tone or
   // shape can also arrive from a build newer than this one. Neither is worth
   // a blank window: an unknown value falls back to the default look, because
@@ -199,10 +257,14 @@ export function BlobAvatar({
   const motionStyle = {
     "--face-duration": `${duration.toFixed(2)}s`,
     "--face-delay": `${delay.toFixed(2)}s`,
+    ...(mood === "wave" || mood === "celebrate" ? { "--moment-ms": `${MOMENT_MS[mood]}ms` } : {}),
   } as CSSProperties;
+  const face = FACES[shape];
+  // Drawn while talking even on a face that has none, so every Blob can speak.
+  const mouth = mood === "talking" ? talkingMouth(face) : face.mouth;
   return (
     <svg
-      className={variant === "thinking" ? "blob-avatar blob-avatar-thinking" : "blob-avatar"}
+      className={mood === "idle" ? "blob-avatar" : `blob-avatar blob-avatar-${mood}`}
       width={size}
       height={size}
       viewBox="-88 -88 176 176"
@@ -234,7 +296,7 @@ export function BlobAvatar({
           />
         </g>
         <g className="blob-face">
-          {FACES[shape].eyes.map((eye, index) => (
+          {face.eyes.map((eye, index) => (
             <ellipse
               // biome-ignore lint/suspicious/noArrayIndexKey: fixed two-eye tuple
               key={index}
@@ -246,12 +308,13 @@ export function BlobAvatar({
               transform={`rotate(${eye.tilt} ${eye.cx} ${eye.cy})`}
             />
           ))}
-          {FACES[shape].mouth === undefined ? null : (
+          {mouth === undefined ? null : (
             <ellipse
-              cx={FACES[shape].mouth.cx}
-              cy={FACES[shape].mouth.cy}
-              rx={FACES[shape].mouth.rx}
-              ry={FACES[shape].mouth.ry}
+              className="blob-mouth"
+              cx={mouth.cx}
+              cy={mouth.cy}
+              rx={mouth.rx}
+              ry={mouth.ry}
               fill={FACE_COLOR}
             />
           )}

@@ -94,6 +94,7 @@ import {
 import type { PollCursor } from "@/lib/trigger-poll";
 
 import { checkForUpdates, onTrayUpdateCheck } from "@/lib/updater";
+import { useBlobMoments } from "@/lib/useBlobMoments";
 import "./App.css";
 
 // Both only exist behind the Editors (ACP) toggle, which most users never
@@ -160,6 +161,8 @@ type Mode = { kind: "chat" } | { kind: "palette" } | { kind: "creator"; initialN
 /** An app action waiting for the user (see askAppApproval). */
 interface PendingApproval {
   id: string;
+  /** The Blob asking, which looks up at the user while it waits. */
+  blobId: string;
   /** Composio toolkit slug, what "Always allow" remembers. */
   toolkit: string;
   prompt: AppApprovalPrompt;
@@ -458,6 +461,8 @@ export function App() {
   // Read by turns already running, which must see a revocation immediately.
   const appAlwaysAllowRef = useRef(appAlwaysAllow);
   appAlwaysAllowRef.current = appAlwaysAllow;
+  /** One-shot avatar moments: a new Blob waving, finished background work. */
+  const { moments: blobMoments, play: playBlobMoment } = useBlobMoments();
   /** App actions waiting for the user, oldest first; the card shows the first. */
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   /** How each waiting request is answered, by id. Not state: never rendered. */
@@ -816,7 +821,7 @@ export function App() {
    * more would turn a later click into nothing at all.
    */
   const askAppApproval = async (
-    blob: { name: string; notifications?: boolean | undefined },
+    blob: { id: string; name: string; notifications?: boolean | undefined },
     request: ApprovalRequest,
     signal: AbortSignal,
   ): Promise<ApprovalAnswer> => {
@@ -841,6 +846,7 @@ export function App() {
         ...queue,
         {
           id,
+          blobId: blob.id,
           toolkit: request.toolkit,
           prompt: {
             blobName: blob.name,
@@ -1288,6 +1294,13 @@ export function App() {
    * in a group is busy on its own row too.
    */
   const thinkingBlobIds = new Set(Object.values(thinkingFor));
+  /** Blobs blocked on the user: a question they asked, or an app approval. */
+  const waitingBlobIds = new Set([
+    ...Object.values(runsByConversation)
+      .filter((run) => run.status === "waiting_input")
+      .map((run) => run.blobId),
+    ...approvals.map((entry) => entry.blobId),
+  ]);
   /**
    * The Blobs in a group, in roster order — which is also the order they
    * answer in. Hidden Blobs are not participants: a group chat with an
@@ -1603,6 +1616,7 @@ export function App() {
     void store.flushRoster(commitAgents((previous) => [blob, ...previous]));
     store.saveBlobConfig(blob.id, blob);
     openConversation(blob.id);
+    playBlobMoment(blob.id, "wave");
   };
 
   /**
@@ -1645,6 +1659,7 @@ export function App() {
       // Not debounced: the id is referenced the moment the tool returns.
       void store.flushRoster(next);
       store.saveBlobConfig(blob.id, blob);
+      playBlobMoment(blob.id, "wave");
     },
     delete: deleteBlob,
     update: (id, patch) => {
@@ -2333,7 +2348,7 @@ export function App() {
           isAlwaysAllowed: (toolkit) => appAlwaysAllowRef.current.includes(toolkit),
           ask: (request, signal) =>
             askAppApproval(
-              { name: speaker.name, notifications: target.notifications },
+              { id: speaker.id, name: speaker.name, notifications: target.notifications },
               request,
               signal,
             ),
@@ -2497,6 +2512,11 @@ export function App() {
       })
     ) {
       void notify(target.name, run.status === "waiting_input" ? (run.question ?? text) : text);
+    }
+    // Background work (a routine, a hand-off) finished: the one moment a Blob
+    // celebrates. Never for chat replies, which would make it routine noise.
+    if (trigger === "routine" && run.status === "done") {
+      playBlobMoment(target.id, "celebrate");
     }
     // The in-app chime for a turn that just ended. Only while the app has
     // focus: backgrounded, the OS notification above carries the sound, and
@@ -3387,6 +3407,8 @@ export function App() {
         userName={userName}
         thinkingIds={thinkingBlobIds}
         activity={activityByBlob}
+        waitingIds={waitingBlobIds}
+        moments={blobMoments}
         onSelect={openConversation}
         onStartCompose={() => setMode({ kind: "palette" })}
         onOpenSettings={() => openSettingsModal("general")}
@@ -3449,7 +3471,9 @@ export function App() {
               thinking={busy}
               onRetry={(message) => retryFailedTurn(groupConversationId(selectedGroup.id), message)}
               onDismiss={(id) => dropMessage(groupConversationId(selectedGroup.id), id)}
-              {...(speaking === undefined ? {} : { thinkingAgent: speaking })}
+              {...(speaking === undefined
+                ? {}
+                : { thinkingAgent: speaking, thinkingActivity: activityByBlob[speaking.id] })}
               {...(groupAsk?.askKind === undefined ? {} : { waitingAsk: groupAsk.askKind })}
               {...(groupAsker === undefined ? {} : { waitingAskAgent: groupAsker })}
               model={model}
@@ -3476,6 +3500,7 @@ export function App() {
           // — or queued here, which the user cannot tell apart and should not
           // have to: both mean “it has my message”.
           thinking={thinkingFor[agent.id] !== undefined || waitingTurns.includes(agent.id)}
+          thinkingActivity={activityByBlob[agent.id]}
           onRetry={(message) => retryFailedTurn(agent.id, message)}
           onDismiss={(id) => dropMessage(agent.id, id)}
           model={model}
