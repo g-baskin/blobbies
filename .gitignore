@@ -76,3 +76,6 @@ scripts/.plugin-sync-cache.json
 
 # Built by scripts/build-acp-relay.mjs and bundled as a Tauri externalBin.
 src-tauri/binaries
+
+# Claude Code / GSD Core local install artifacts
+.claude/
